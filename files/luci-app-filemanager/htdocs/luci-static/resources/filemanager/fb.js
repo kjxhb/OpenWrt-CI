@@ -195,7 +195,7 @@ const FileManager = {
             const fullPath = self.currentPath + (self.currentPath.endsWith('/') ? '' : '/') + name;
             const $row = $(template.innerHTML).clone();
             const iconCls = isLink ? 'fma-icon-link' : (isDir ? 'fma-icon-folder' : 'fma-icon-file');
-            $row.find('#check-item').data('path', fullPath).data('name', name).on('change', () => self.updateBatchButtons());
+            $row.find('#check-item').data('path', fullPath).data('name', name).data('isdir', isDir ? 1 : 0).on('change', () => self.updateBatchButtons());
             $row.find('#file-name').addClass(iconCls).text(m[9]);
             $row.find('#info-user').text(user);
             $row.find('#info-date').text(date);
@@ -212,7 +212,8 @@ const FileManager = {
             }
             const editTypes = /\.(conf|txt|log|json|js|css|sh|lua|c|h|patch|ovpn|htm|html)$/i;
             const isConfigFile = self.currentPath === '/etc/config';
-            editTypes.test(name) || isConfigFile ? $row.find('#edit-btn').show().click(e => {
+            const noExt = !isDir && (!/\.[^.]+$/.test(name) || /^\.[^.]+$/.test(name));
+            editTypes.test(name) || isConfigFile || noExt ? $row.find('#edit-btn').show().click(e => {
                 e.stopPropagation(); self.editorFile(fullPath);
             }) : $row.find('#edit-btn').hide();
             name.endsWith('.ipk') ? $row.find('#install-btn').show().click(e => {
@@ -373,15 +374,23 @@ const FileManager = {
     /* 复制选择项 */
     copySelected: function() {
         const list = [];
-        $('.fma-check-item:checked').each(function(){ list.push($(this).data('path')); });
-        this.clipboard = { mode: 'copy', list: list };
+        const isdirs = [];
+        $('.fma-check-item:checked').each(function(){
+            list.push($(this).data('path'));
+            isdirs.push($(this).data('isdir'));
+        });
+        this.clipboard = { mode: 'copy', list: list, isdirs: isdirs };
         this.exitSelectMode();
     },
     /* 剪切选择项 */
     cutSelected: function() {
         const list = [];
-        $('.fma-check-item:checked').each(function(){ list.push($(this).data('path')); });
-        this.clipboard = { mode: 'cut', list: list };
+        const isdirs = [];
+        $('.fma-check-item:checked').each(function(){
+            list.push($(this).data('path'));
+            isdirs.push($(this).data('isdir'));
+        });
+        this.clipboard = { mode: 'cut', list: list, isdirs: isdirs };
         this.exitSelectMode();
     },
     /* 粘贴 */
@@ -403,6 +412,7 @@ const FileManager = {
             }
 
             const sourcePath = pasteList[idx];
+            const sourceIsdir = self.clipboard.isdirs ? self.clipboard.isdirs[idx] : 0;
             const fileName = sourcePath.split('/').pop();
 
             try {
@@ -427,7 +437,8 @@ const FileManager = {
                 $.post('/cgi-bin/luci/admin/nas/filemanager/paste', {
                     mode: self.clipboard.mode,
                     source: sourcePath,
-                    target: self.currentPath
+                    target: self.currentPath,
+                    isdir: sourceIsdir
                 }, () => {
                     idx++;
                     progress.update(idx);
